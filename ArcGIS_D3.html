@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indian States Dashboard | ArcGIS + D3.js</title>
+<link rel="stylesheet" href="https://js.arcgis.com/5.2/@arcgis/core/assets/esri/themes/light/main.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+
+<style>
+:root{color-scheme:light;--bg:#f3f6fa;--card:#fff;--ink:#1d2939;--mut:#475467;--line:#dce3eb;--acc:#173b5e;--fs:14px}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1720;--card:#1a2330;--ink:#e6edf5;--mut:#b4c0cf;--line:#2b3747;--acc:#9ec5ee}
+*{box-sizing:border-box}
+body{margin:0;font:var(--fs) Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:16px 22px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:clamp(20px,3vw,28px);color:var(--acc)}
+h2{margin:0 0 6px;font-size:1.1em;color:var(--acc)}
+#status,.note,footer{color:var(--mut);font-size:.85em}
+#info{margin-top:8px;font-weight:bold}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0 6px}
+.ctl label{display:grid;gap:4px;font-weight:bold;font-size:.85em}
+select,button{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+@media(pointer:coarse){select,button,input{min-height:44px}}
+#dash{display:grid;gap:16px;padding:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0;overflow:hidden}
+.wrap{position:relative}
+#viewDiv{width:100%;height:520px}
+[data-tier=compact] #viewDiv{height:380px}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.off{display:none!important}
+svg text{fill:var(--ink);font-size:var(--fs)}
+.axis path,.axis line{stroke:var(--mut)}
+.mk{cursor:pointer;stroke:var(--card);stroke-width:1.5}
+.has-sel .mk{opacity:.5}
+.has-sel .mk.sel{opacity:1;stroke:var(--ink);stroke-width:3.5}
+#legend{display:flex;gap:18px;align-items:end;flex-wrap:wrap;margin-top:8px;font-size:.85em}
+.ref{display:inline-block;border:1.5px solid var(--mut);border-radius:50%;vertical-align:bottom}
+.grad{display:inline-block;width:160px;height:12px;vertical-align:middle}
+footer{padding:0 22px 20px}
+
+/* Visual refresh */
+:root{--bg:#f4f6f9;--line:#e2e8f0;--accent:#1f6feb;--shadow:0 1px 2px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.06)}
+:root[data-theme=dark]{--accent:#4c8dff;--shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.25)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45}
+header{padding:18px clamp(12px,3vw,28px);box-shadow:var(--shadow)}
+h1{letter-spacing:-.02em}
+.ctl{gap:10px 14px}
+.ctl label{color:var(--mut);font-weight:600}
+.ctl select{min-width:150px;color:var(--ink)}
+select,button{border-radius:8px;cursor:pointer;transition:border-color .15s,background-color .15s}
+select:hover,button:hover{border-color:var(--accent)}
+:is(select,button,input):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input{accent-color:var(--accent)}
+#info:not(:empty){display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+#dash{padding:clamp(10px,2vw,20px);align-items:start;max-width:1800px;margin:0 auto}
+[data-tier=wide] #dash{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+[data-tier=wide] #charts{display:flex;flex-direction:column}
+[data-tier=wide] #charts .panel{flex:1}
+.panel{border-radius:16px;padding:16px;box-shadow:var(--shadow);scroll-margin:12px}
+.wrap{margin-top:8px;border-radius:12px;overflow:hidden}
+
+/* Basemap switcher */
+#dash>.panel:first-child{position:relative}
+#dash>.panel:first-child h2{padding-right:165px;min-height:40px}
+#baseCtl{position:absolute;top:12px;right:12px;z-index:4}
+#baseBtn{min-width:150px;font-weight:600}
+#baseMenu{position:absolute;top:calc(100% + 6px);right:0;display:grid;gap:2px;min-width:160px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#baseMenu[hidden]{display:none}
+#baseMenu button{border-color:transparent;text-align:left}
+#baseMenu button[aria-checked=true]{background:var(--accent);color:#fff}
+[data-tier=compact] .ctl label{flex:1 1 140px}
+[data-tier=compact] .ctl select{width:100%;min-width:0}
+footer{padding:4px 22px 16px}
+
+/* Chart selector */
+#charts{position:relative;min-width:0}
+#charts h2{padding-right:165px;min-height:40px}
+#viewCtl{position:absolute;top:12px;right:12px;z-index:4}
+#viewBtn{min-width:150px;font-weight:600}
+#nav{position:absolute;top:calc(100% + 6px);right:0;display:grid;gap:2px;min-width:170px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#nav[hidden]{display:none}
+#nav button{border-color:transparent;text-align:left}
+#nav button[aria-pressed=true]{background:var(--accent);color:#fff}
+
+/* Task 7: hide Pie Chart in compact layout */
+[data-tier=compact] #nav [data-view="pie"]{display:none}
+
+/* Header title row and theme toggle */
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#themeBtn{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%}
+#themeBtn svg{width:22px;height:22px}
+#themeBtn .sun,:root[data-theme=dark] #themeBtn .moon{display:none}
+:root[data-theme=dark] #themeBtn .sun{display:block}
+
+/* Reduced motion */
+@media(prefers-reduced-motion:reduce){
+  *,
+  *::before,
+  *::after{
+    animation-duration:0ms!important;
+    transition-duration:0ms!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+/* Dataset attribution at the bottom */
+.dataset-credit{
+  margin:10px clamp(10px,2vw,20px) 20px;
+  padding:16px 20px;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:12px;
+  color:var(--mut);
+  font-size:.9em;
+  line-height:1.8;
+  box-shadow:var(--shadow);
+}
+.dataset-credit strong{
+  color:var(--ink);
+}
+.dataset-credit a{
+  color:var(--accent);
+  text-decoration:none;
+  font-weight:600;
+}
+.dataset-credit a:hover{
+  text-decoration:underline;
+}
+.dataset-credit p{
+  margin:0;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="top">
+    <h1>Indian States Dashboard</h1>
+    <button id="themeBtn" type="button">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M5 19l1.500-1.500M17.500 6.500 19 5"/></svg>
+    </button>
+  </div>
+
+  <div class="ctl">
+    <label>Indicator
+      <select id="metric">
+        <option value="population">Estimated employed (millions)</option>
+        <option value="unemployment">Unemployment (%)</option>
+      </select>
+    </label>
+    <label>Colour by
+      <select id="cby">
+        <option value="wilaya">Wilaya (categorical)</option>
+        <option value="unemployment">Unemployment (sequential)</option>
+        <option value="median">Unemployment vs median (diverging)</option>
+      </select>
+    </label>
+    <button id="resetSel">Reset selection</button>
+    <button id="resetMap">Reset map view</button>
+  </div>
+
+  <div class="ctl">
+    <label><span><input type="checkbox" id="fon" checked> Fisheye lens (key F)</span></label>
+    <label>Distortion d<input type="range" id="fd" min="0" max="6" step="0.5" value="3"></label>
+    <label>Lens width<input type="range" id="fw" min="150" max="500" value="300"></label>
+    <label>Lens height<input type="range" id="fh" min="100" max="400" value="200"></label>
+  </div>
+
+  <div id="status"></div>
+  <div id="info" aria-live="polite"></div>
+</header>
+
+<main id="dash">
+
+  <section class="panel">
+    <h2>Map</h2>
+    <div id="baseCtl">
+      <button id="baseBtn" type="button" aria-haspopup="true" aria-expanded="false">
+        <span id="baseName">Normal</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <div id="baseMenu" role="menu" hidden>
+        <button type="button" role="menuitemradio" aria-checked="true" data-base="normal">Normal</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-base="satellite">Satellite</button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-base="topo-vector">Topographic</button>
+      </div>
+    </div>
+
+    <div class="note">Click a marker to select it. The lens magnifies markers only, and leader lines point to true positions.</div>
+    <div id="load" class="note">Loading map…</div>
+    <div class="wrap">
+      <div id="viewDiv"></div>
+      <svg id="ov"></svg>
+    </div>
+    <div id="legend"></div>
+  </section>
+
+  <div id="charts">
+
+    <div id="viewCtl">
+      <button id="viewBtn" type="button" aria-haspopup="true" aria-expanded="false">
+        <span id="viewName">Bar Chart</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <nav id="nav" aria-label="View" hidden>
+        <button type="button" data-view="bar" aria-pressed="true">Bar Chart</button>
+        <button type="button" data-view="lolli" aria-pressed="false">Dot Plot</button>
+        <button type="button" data-view="pie" aria-pressed="false">Pie Chart</button>
+        <button type="button" data-view="scatter" aria-pressed="false">Scatter Plot</button>
+        <button type="button" data-view="force" aria-pressed="false">Force Graph</button>
+        <button type="button" data-view="bubble" aria-pressed="false">Bubble Chart</button>
+      </nav>
+    </div>
+
+    <section class="panel view">
+      <h2>Bar chart (starts at zero)</h2>
+      <div id="bar"></div>
+    </section>
+
+    <section class="panel view">
+      <h2>Sorted dot plot (Cleveland)</h2>
+      <div id="lolli"></div>
+    </section>
+
+    <section class="panel view">
+      <h2>Estimated employed share</h2>
+      <div class="note">7 largest wilayas. “Other” groups the rest and cannot be selected.</div>
+      <div id="pie"></div>
+    </section>
+
+    <section class="panel view">
+      <h2>Estimated employed (log) and unemployment</h2>
+      <div class="note">Dashed lines are medians.</div>
+      <div id="scatter"></div>
+    </section>
+
+    <section class="panel view">
+      <h2>Force graph</h2>
+      <div class="note">Each wilaya links to its 2 nearest neighbours. Node positions are not geographic. Drag to explore.</div>
+      <div id="force"></div>
+    </section>
+
+    <section class="panel view">
+      <h2>Bubble chart</h2>
+      <div class="note">Bubble area follows the selected indicator. Click a bubble to select it.</div>
+      <div id="bubble"></div>
+    </section>
+
+  </div>
+</main>
+
+<!-- Dataset information at the bottom of the page -->
+<footer class="dataset-credit">
+  <p>
+    <strong>Dataset:</strong>
+    Unemployment in India (state-level, monthly, 2019–2020).
+  </p>
+
+  <p>
+    <strong>Uploader:</strong> gokulrajkmv |
+    <strong>Original data source:</strong>
+    CMIE (Centre for Monitoring Indian Economy).
+  </p>
+
+  <p>
+    <strong>Coverage:</strong>
+    About 27 Indian states and territories.
+  </p>
+
+  <p>
+    <strong>Variables:</strong>
+    State, longitude, latitude, estimated unemployment rate (%),
+    and estimated employed.
+  </p>
+
+  <p>
+    <strong>Aggregation:</strong>
+    Monthly observations averaged by state using
+    <code>d3.rollup</code>, producing one row per state.
+  </p>
+
+  <p>
+    <strong>Source:</strong>
+    <a
+      href="https://www.kaggle.com/datasets/gokulrajkmv/unemployment-in-india"
+      target="_blank"
+      rel="noopener noreferrer"
+    >Unemployment in India — Kaggle</a>.
+  </p>
+
+  <p>
+    <strong>Note:</strong>
+    Estimated Employed represents the estimated number of employed people.
+    It is used here as an indicator instead of total population;
+    it does not represent the state's population.
+  </p>
+</footer>
+
+<script type="module">
+const d3 = window.d3, $ = id => document.getElementById(id);
+
+function showErr(e) {
+  if (e?.name === "AbortError") return;
+  let b = $("err");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "err";
+    b.style.cssText = "background:#b42318;color:#fff;padding:10px 16px";
+    document.body.prepend(b);
+  }
+  b.textContent += "⚠ " + (e?.message || e) + " ";
+}
+
+addEventListener("error", e => showErr(e.error || e.message));
+addEventListener("unhandledrejection", e => showErr(e.reason));
+
+class Fake {
+  constructor(o) { Object.assign(this, o); this.ready = false; this.constraints = {}; }
+  on() {}
+  when() { return Promise.resolve(); }
+  goTo() { return Promise.resolve(); }
+  toScreen() { return { x: 0, y: 0 }; }
+  add() {}
+  expand() { return this; }
+}
+
+let EsriMap = Fake, MapView = Fake, GraphicsLayer = Fake, Graphic = Fake, Point = Fake, Extent = Fake, reactiveUtils = { watch() {} };
+
+try {
+  const A = "https://js.arcgis.com/5.2/@arcgis/core/";
+  const m = await Promise.all(["Map", "views/MapView", "layers/GraphicsLayer", "Graphic", "geometry/Point", "geometry/Extent", "core/reactiveUtils"].map(p => import(A + p + ".js")));
+  [EsriMap, MapView, GraphicsLayer, Graphic, Point, Extent] = m.slice(0, 6).map(x => x.default);
+  reactiveUtils = m[6];
+} catch (e) {
+  showErr("ArcGIS failed to load: " + e.message);
+}
+
+// Task 10: Kaggle "Unemployment in India" (gokulrajkmv), CMIE data,
+// state averages [name, longitude, latitude, employed (M, shown as population), unemployment (%)]
+const data = [["Andhra Pradesh",79.74,15.91,15.425,8.66],
+  ["Assam",92.94,26.2,10.81,4.86],
+  ["Bihar",85.31,25.1,23.607,19.47],
+  ["Chhattisgarh",81.87,21.28,8.421,7.82],
+  ["Delhi",77.1,28.7,4.633,18.41],
+  ["Goa",74.12,15.3,0.442,12.17],
+  ["Gujarat",71.19,22.26,22.731,6.38],
+  ["Haryana",76.09,29.06,6.844,27.48],
+  ["Himachal Pradesh",77.17,31.1,2.034,16.07],
+  ["Jammu & Kashmir",76.58,33.78,3.31,16.48],
+  ["Jharkhand",85.28,23.61,8.771,19.54],
+  ["Karnataka",75.71,15.32,21.624,7.67],
+  ["Kerala",76.27,10.85,8.597,9.43],
+  ["Madhya Pradesh",78.66,22.97,22.318,6.85],
+  ["Maharashtra",75.71,19.75,39.205,7.98],
+  ["Meghalaya",91.37,25.47,1.35,3.87],
+  ["Odisha",85.1,20.95,12.727,6.46],
+  ["Puducherry",79.81,11.94,0.365,17.94],
+  ["Punjab",75.34,31.15,8.783,11.98],
+  ["Rajasthan",74.22,27.02,19.732,15.87],
+  ["Sikkim",88.51,27.53,0.235,9.79],
+  ["Tamil Nadu",78.66,11.13,21.988,12.19],
+  ["Telangana",79.02,18.11,16.244,6.83],
+  ["Tripura",91.99,23.94,1.397,25.06],
+  ["Uttar Pradesh",80.95,26.85,55.525,9.74],
+  ["Uttarakhand",79.02,30.07,2.743,11.16],
+  ["West Bengal",87.86,22.99,33.305,10.19]]
+  .map(([wilaya, longitude, latitude, population, unemployment]) => ({ wilaya, longitude, latitude, population, unemployment }));
+
+const byName = new Map(data.map(d => [d.wilaya, d])), names = data.map(d => d.wilaya);
+const med = k => d3.median(data, d => d[k]), rate = d3.extent(data, d => d.unemployment);
+const ranked = [...data].sort((a, b) => b.population - a.population), top7 = ranked.slice(0, 7).map(d => d.wilaya);
+
+// Task 2: categorical, sequential and diverging colours
+const palette = names.map((name, i) => {
+  const hue = (i * 137.508) % 360;
+  const lightness = i % 2 === 0 ? 65 : 75;
+  const chroma = i % 2 === 0 ? 55 : 45;
+  return d3.hcl(hue, chroma, lightness).formatHex();
+});
+
+const wColor = d3.scaleOrdinal().domain(names).range(palette);
+const seqI = t => d3.interpolateYlOrBr(0.2 + 0.8 * t), divI = t => d3.interpolateRdBu(1 - t);
+const seq = d3.scaleSequential(seqI).domain(rate);
+const div = d3.scaleDiverging(divI).domain([rate[0], med("unemployment"), rate[1]]);
+
+let sel = null, metric = "population", cby = "wilaya", S, fs, rMin, radius, fsim, basemap = "streets-vector", chart = "bar", baseChoice = "normal", themeChoice = "system";
+const val = d => d[metric];
+const label = () => metric === "population" ? "Population (millions)" : "Unemployment (%)";
+const degToPx = (deg, cm) => 2 * cm * 10 * Math.tan(deg * Math.PI / 360) / (25.4 / 96);
+const mq = q => matchMedia(q).matches;
+
+const col = n => {
+  const d = byName.get(n);
+  if (!d) return "#888";
+  if (cby !== "wilaya") return (cby === "median" ? div : seq)(d.unemployment);
+  return S.dark ? d3.color(wColor(n)).brighter(0.5).formatHex() : wColor(n);
+};
+
+const rr = d => Math.max(rMin, radius(d.population));
+const extremes = new Set([d3.least(data, d => d.population), d3.greatest(data, d => d.population),
+  d3.least(data, d => d.unemployment), d3.greatest(data, d => d.unemployment)].map(d => d.wilaya));
+
+const halo = t => t.style("paint-order", "stroke").style("stroke", "var(--card)").style("stroke-width", 3);
+
+function svgIn(id, h) {
+  const c = $(id);
+  c.innerHTML = "";
+  const w = Math.max(280, c.clientWidth);
+
+  if (document.body.dataset.tier === "wide")
+    h = Math.max(h, Math.floor(document.querySelector("#dash > .panel").getBoundingClientRect().bottom - c.getBoundingClientRect().top - 17));
+
+  return { s: d3.select(c).append("svg").attr("viewBox", `0 0 ${w} ${h}`).style("width", "100%").style("display", "block"), w, h };
+}
+
+// Map
+const layer = new GraphicsLayer(), map = new EsriMap({ basemap, layers: [layer] });
+let view;
+
+try {
+  view = new MapView({ container: "viewDiv", map, center: [3, 31], zoom: 5, popupEnabled: false });
+} catch (e) {
+  showErr(e);
+  view = new Fake();
+}
+
+const gOf = new Map(), truePt = new Map();
+
+data.forEach(d => {
+  const p = new Point({ longitude: d.longitude, latitude: d.latitude }), g = new Graphic({ geometry: p });
+  layer.add(g);
+  gOf.set(d.wilaya, g);
+  truePt.set(d.wilaya, p);
+});
+
+function symbols() {
+  data.forEach(d => {
+    const s = sel === d.wilaya, oc = s ? (S.dark ? "#ffd60a" : "#111") : "#fff", c = col(d.wilaya);
+
+    // Task 7: convert the CSS-pixel diameter to ArcGIS points
+    gOf.get(d.wilaya).symbol = {
+      type: "simple-marker",
+      color: c,
+      size: 2 * rr(d) * 0.75,
+      outline: { color: oc, width: s ? 3.5 : 1.5 }
+    };
+  });
+}
+
+// Task 6: rectangular fisheye (Sarkar and Brown, 1992)
+const lens = { cx: -9999, cy: 0, w: 300, h: 200, d: 3, on: true };
+const g = t => {
+  const a = Math.abs(t);
+  return Math.sign(t) * (lens.d + 1) * a / (lens.d * a + 1);
+};
+
+function fisheye(p) {
+  const hw = lens.w / 2, hh = lens.h / 2, tx = (p.x - lens.cx) / hw, ty = (p.y - lens.cy) / hh;
+  if (!lens.on || Math.abs(tx) >= 1 || Math.abs(ty) >= 1) return p;
+  return { x: lens.cx + g(tx) * hw, y: lens.cy + g(ty) * hh };
+}
+
+let raf = 0;
+const schedule = () => {
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(applyLens);
+};
+
+function applyLens() {
+  if (!view.ready) return;
+
+  const items = data.map(d => {
+    const p = view.toScreen(truePt.get(d.wilaya)), q = fisheye(p);
+    return { n: d.wilaya, p, q, m: q !== p };
+  });
+
+  items.forEach(o => gOf.get(o.n).geometry = o.m ? view.toMap(o.q) : truePt.get(o.n));
+
+  const ov = d3.select("#ov"), mv = items.filter(o => o.m), key = o => o.n;
+
+  ov.selectAll("rect").data(lens.on && lens.cx > -999 ? [0] : []).join("rect")
+    .attr("x", lens.cx - lens.w / 2).attr("y", lens.cy - lens.h / 2)
+    .attr("width", lens.w).attr("height", lens.h)
+    .attr("fill", "none").attr("stroke-dasharray", "5 3").attr("stroke-width", 2)
+    .style("stroke", "var(--acc)");
+
+  ov.selectAll("line").data(mv, key).join("line")
+    .attr("x1", o => o.p.x).attr("y1", o => o.p.y)
+    .attr("x2", o => o.q.x).attr("y2", o => o.q.y)
+    .style("stroke", "var(--mut)");
+
+  halo(ov.selectAll("text").data(mv, key).join("text")
+    .attr("x", o => o.q.x + 9).attr("y", o => o.q.y - 9).text(o => o.n));
+}
+
+// Task 5: accurate hit detection for circles
+function nearest(e) {
+  let best, min = Infinity;
+
+  data.forEach(d => {
+    const p = view.toScreen(gOf.get(d.wilaya).geometry);
+    const dist = Math.hypot(e.x - p.x, e.y - p.y);
+    const tolerance = Math.max(S.touch ? 22 : 12, rr(d));
+
+    if (dist <= tolerance && dist < min) {
+      min = dist;
+      best = d.wilaya;
+    }
+  });
+
+  return best;
+}
+
+// Task 8: adaptive zoom
+async function fit() {
+  const ext = new Extent({
+    xmin: d3.min(data, d => d.longitude),
+    xmax: d3.max(data, d => d.longitude),
+    ymin: d3.min(data, d => d.latitude),
+    ymax: d3.max(data, d => d.latitude),
+    spatialReference: { wkid: 4326 }
+  }).expand(1.3);
+
+  view.constraints = { minZoom: 0, maxZoom: 10, rotationEnabled: false };
+
+  await view.goTo(ext, { animate: false }).catch(e => {
+    if (e.name !== "AbortError") throw e;
+  });
+
+  view.constraints = { minZoom: Math.floor(view.zoom) - 1, maxZoom: 10, rotationEnabled: false };
+}
+
+function zoomTo(n) {
+  const target = truePt.get(n), p = view.toScreen(target);
+  const inside = p.x > 0.2 * view.width && p.x < 0.8 * view.width && p.y > 0.2 * view.height && p.y < 0.8 * view.height;
+
+  view.goTo(inside ? { target } : { target, zoom: Math.min(10, view.zoom + 1) }, {
+    duration: S.reduced ? 0 : 600,
+    easing: "ease-in-out"
+  }).catch(() => {});
+}
+
+// Charts
+function rank(id, dot) {
+  const rows = dot ? [...data].sort((a, b) => val(b) - val(a)) : data;
+  const bh = Math.max(S.touch ? 59 : 22, fs * 1.7);
+  const m = { t: 8, r: 24, b: 44, l: fs * 9.5 };
+  const { s, w, h } = svgIn(id, m.t + m.b + rows.length * bh);
+
+  const x = d3.scaleLinear([0, d3.max(rows, val)], [m.l, w - m.r]).nice();
+  const y = d3.scaleBand(rows.map(d => d.wilaya), [m.t, h - m.b]).padding(0.25);
+
+  s.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(2, w / 90)));
+  s.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y));
+
+  s.append("text").attr("x", (m.l + w - m.r) / 2).attr("y", h - 6).attr("text-anchor", "middle").text(label());
+
+  const cy = d => y(d.wilaya) + y.bandwidth() / 2;
+  let mk;
+
+  if (dot) {
+    s.selectAll("line.st").data(rows).join("line")
+      .attr("class", "st").attr("x1", x(0)).attr("x2", d => x(val(d)))
+      .attr("y1", cy).attr("y2", cy).style("stroke", "var(--mut)");
+
+    mk = s.selectAll("circle").data(rows).join("circle")
+      .attr("cx", d => x(val(d))).attr("cy", cy)
+      .attr("r", Math.min(8, y.bandwidth() / 2));
+  } else {
+    mk = s.selectAll("rect").data(rows).join("rect")
+      .attr("x", x(0)).attr("y", d => y(d.wilaya))
+      .attr("height", y.bandwidth()).attr("width", d => x(val(d)) - x(0));
+  }
+
+  mk.attr("class", "mk").attr("fill", d => col(d.wilaya));
+
+  s.selectAll("rect.hit").data(rows).join("rect")
+    .attr("class", "hit").attr("x", 0).attr("width", w)
+    .attr("y", d => y(d.wilaya)).attr("height", y.bandwidth())
+    .attr("fill", "transparent").style("cursor", "pointer")
+    .on("click", (e, d) => selectWilaya(d.wilaya))
+    .append("title").text(d => `${d.wilaya}: ${val(d)}`);
+}
+
+function pie() {
+  const rows = ranked.slice(0, 7).map(d => ({ wilaya: d.wilaya, population: d.population }));
+  const other = d3.sum(ranked.slice(7), d => d.population);
+  if (other) rows.push({ wilaya: "Other", population: other });
+
+  const { s, w, h } = svgIn("pie", 320);
+  const R = Math.min(w, h) / 2 - 10, tot = d3.sum(rows, d => d.population);
+  const arcs = d3.pie().value(d => d.population).sort(null)(rows);
+  const arc = d3.arc().innerRadius(0).outerRadius(R);
+  const at = d3.arc().innerRadius(R * 0.62).outerRadius(R * 0.62);
+  const gg = s.append("g").attr("transform", `translate(${w / 2},${h / 2})`);
+
+  gg.selectAll("path").data(arcs).join("path")
+    .attr("class", "mk").attr("d", arc).attr("fill", d => col(d.data.wilaya))
+    .on("click", (e, d) => byName.has(d.data.wilaya)
+      ? selectWilaya(d.data.wilaya)
+      : $("info").textContent = "Other groups several wilayas, so it cannot be selected.")
+    .append("title").text(d => `${d.data.wilaya}: ${d.data.population.toFixed(2)} M`);
+
+  // every name runs along the middle of its slice
+  halo(gg.selectAll("text").data(arcs).join("text")
+    .attr("text-anchor", "middle").attr("dy", "0.35em")
+    .style("pointer-events", "none").text(d => d.data.wilaya))
+    .each(function (d) {
+      const long = this.getComputedTextLength(), high = this.getBBox().height - 4;
+      const mid = (d.startAngle + d.endAngle) / 2, ux = Math.sin(mid), uy = -Math.cos(mid);
+
+      const inside = (x, y) => {
+        const t = (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
+        return Math.hypot(x, y) <= R && t >= d.startAngle && t <= d.endAngle;
+      };
+
+      const k = [0.62, 0.7, 0.78].find(k =>
+        [-long / 2, long / 2].every(l =>
+          [-high / 2, high / 2].every(h =>
+            inside(k * R * ux + l * ux - h * uy, k * R * uy + l * uy + h * ux)
+          )
+        )
+      );
+
+      let turn = mid * 180 / Math.PI - 90;
+      while (turn > 80) turn -= 180;
+
+      if (k) d3.select(this).attr("transform", `translate(${k * R * ux},${k * R * uy}) rotate(${turn})`);
+      else this.remove();
+    });
+}
+
+function scatter() {
+  const { s, w, h } = svgIn("scatter", 360), m = { t: 12, r: 24, b: 48, l: 54 };
+  const x = d3.scaleLog(d3.extent(data, d => d.population), [m.l, w - m.r]).nice();
+  const y = d3.scaleLinear(rate, [h - m.b, m.t]).nice();
+
+  s.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(5, "~g"));
+  s.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
+
+  s.append("text").attr("x", (m.l + w - m.r) / 2).attr("y", h - 8)
+    .attr("text-anchor", "middle").text("Estimated employed (millions, log scale)");
+
+  s.append("text").attr("transform", "rotate(-90)")
+    .attr("x", -(m.t + h - m.b) / 2).attr("y", 14)
+    .attr("text-anchor", "middle").text("Unemployment (%)");
+
+  const mx = x(med("population")), my = y(med("unemployment"));
+
+  [[mx, mx, m.t, h - m.b], [m.l, w - m.r, my, my]].forEach(([x1, x2, y1, y2]) =>
+    s.append("line").attr("x1", x1).attr("x2", x2).attr("y1", y1).attr("y2", y2)
+      .attr("stroke-dasharray", "4 4").style("stroke", "var(--mut)")
+  );
+
+  s.selectAll("circle").data(data).join("circle")
+    .attr("class", "mk").attr("cx", d => x(d.population)).attr("cy", d => y(d.unemployment))
+    .attr("r", S.touch ? 11 : 7).attr("fill", d => col(d.wilaya))
+    .on("click", (e, d) => selectWilaya(d.wilaya))
+    .append("title").text(d => `${d.wilaya}: ${d.population} M, ${d.unemployment}%`);
+
+  halo(s.selectAll("text.lab").data(data).join("text")
+    .attr("class", "lab").attr("x", d => x(d.population) + 10)
+    .attr("y", d => y(d.unemployment) + 4)
+    .style("pointer-events", "none").text(d => d.wilaya));
+}
+
+function force() {
+  fsim?.stop();
+
+  const { s, w, h } = svgIn("force", 420);
+  const nodes = data.map(d => ({ ...d })), links = [];
+
+  nodes.forEach((a, i) =>
+    nodes.map((b, j) => [j, Math.hypot((a.longitude - b.longitude) * Math.cos(a.latitude * Math.PI / 180), a.latitude - b.latitude)])
+      .filter(([j]) => j !== i)
+      .sort((p, q) => p[1] - q[1])
+      .slice(0, 2)
+      .forEach(([j]) => links.push({ source: i, target: j }))
+  );
+
+  const link = s.append("g").selectAll("line").data(links).join("line").style("stroke", "var(--mut)");
+  const node = s.append("g").selectAll("circle").data(nodes).join("circle")
+    .attr("class", "mk").attr("r", rr).attr("fill", d => col(d.wilaya))
+    .on("click", (e, d) => selectWilaya(d.wilaya));
+
+  node.append("title").text(d => `${d.wilaya}: ${d.population} M, ${d.unemployment}%`);
+
+  const lab = halo(s.append("g").selectAll("text").data(nodes).join("text")
+    .attr("text-anchor", "middle").style("pointer-events", "none").text(d => d.wilaya));
+
+  const tick = () => {
+    node.attr("cx", d => d.x = Math.max(rr(d), Math.min(w - rr(d), d.x)))
+      .attr("cy", d => d.y = Math.max(rr(d), Math.min(h - rr(d) - fs, d.y)));
+
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+      .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+
+    lab.attr("x", d => d.x).attr("y", d => d.y + rr(d) + fs);
+  };
+
+  fsim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).distance(70))
+    .force("charge", d3.forceManyBody().strength(-140))
+    .force("center", d3.forceCenter(w / 2, h / 2))
+    .force("collide", d3.forceCollide(d => rr(d) + 8))
+    .on("tick", tick);
+
+  node.call(d3.drag()
+    .on("start", e => {
+      if (!e.active) fsim.alphaTarget(0.3).restart();
+      e.subject.fx = e.subject.x;
+      e.subject.fy = e.subject.y;
+    })
+    .on("drag", e => {
+      e.subject.fx = e.x;
+      e.subject.fy = e.y;
+    })
+    .on("end", e => {
+      if (!e.active) fsim.alphaTarget(0);
+      e.subject.fx = e.subject.fy = null;
+    })
+  );
+
+  if (S.reduced) {
+    fsim.stop();
+    fsim.tick(300);
+    tick();
+  }
+}
+
+function bubble() {
+  const { s, w, h } = svgIn("bubble", 420);
+  const root = d3.hierarchy({ children: data })
+    .sum(d => d.children ? 0 : val(d))
+    .sort((a, b) => b.value - a.value);
+
+  d3.pack().size([w, h]).padding(4)(root);
+
+  const node = s.selectAll("g").data(root.leaves()).join("g")
+    .attr("transform", d => `translate(${d.x},${d.y})`);
+
+  node.append("circle").attr("class", "mk").attr("r", d => d.r)
+    .attr("fill", d => col(d.data.wilaya))
+    .on("click", (e, d) => selectWilaya(d.data.wilaya))
+    .append("title").text(d => `${d.data.wilaya}: ${d.data.population} M, ${d.data.unemployment}%`);
+
+  halo(node.append("text").attr("text-anchor", "middle").attr("dy", "0.35em")
+    .style("pointer-events", "none").text(d => d.data.wilaya))
+    .filter(function (d) { return this.getComputedTextLength() > 2 * d.r - 6; })
+    .attr("class", "tight").style("display", "none")
+    .attr("dy", d => d.y - d.r > fs + 6 ? -d.r - 6 : d.r + fs)
+    .attr("x", function (d) {
+      const half = this.getComputedTextLength() / 2 + 2;
+      return Math.max(half, Math.min(w - half, d.x)) - d.x;
+    });
+}
+
+function legend() {
+  let html = "<span>Area = estimated employed: " +
+    [0.2, med("population"), 3].map(p => {
+      const d = 2 * Math.max(rMin, radius(p));
+      return `<span class="ref" style="width:${d}px;height:${d}px"></span> ${p.toFixed(2)}M`;
+    }).join(" ") + "</span>";
+
+  if (cby === "wilaya") {
+    html += "<span>Colour = region (27 distinct colours; labels identify each region)</span>";
+  } else {
+    const stops = d3.range(0, 1.01, 0.1).map(cby === "median" ? divI : seqI).join(",");
+    html += `<span>Unemployment ${rate[0]}% <span class="grad" style="background:linear-gradient(to right,${stops})"></span> ${rate[1]}% (median ${med("unemployment")}%)</span>`;
+  }
+
+  $("legend").innerHTML = html;
+}
+
+// Task 5: one selection path
+function selectWilaya(n) {
+  if (!byName.has(n)) return;
+  sel = n;
+  updateSelection();
+  zoomTo(n);
+}
+
+function updateSelection() {
+  document.body.classList.toggle("has-sel", !!sel);
+  d3.selectAll(".mk").classed("sel", d => (d.wilaya ?? d.data.wilaya) === sel);
+  d3.selectAll("#pie path").classed("sel", d => d.data.wilaya === (!sel || top7.includes(sel) ? sel : "Other"));
+  d3.selectAll(".lab").style("display", d => d.wilaya === sel || extremes.has(d.wilaya) ? null : "none");
+  d3.selectAll("#force line").style("stroke-width", l => sel && (l.source.wilaya === sel || l.target.wilaya === sel) ? 4 : 1);
+  d3.selectAll("#bubble text.tight").style("display", d => d.data.wilaya === sel ? null : "none");
+  d3.selectAll("#bubble g").filter(d => d.data.wilaya === sel).raise();
+
+  symbols();
+
+  const d = byName.get(sel);
+  $("info").textContent = d
+    ? `Selected: ${sel}, ${d.population} M employed, ${d.unemployment}% unemployment`
+    : "Selected wilaya: none";
+}
+
+// Task 7: screen, theme and rendering
+function renderAll() {
+  const theme = themeChoice;
+
+  S = {
+    w: innerWidth,
+    h: innerHeight,
+    touch: mq("(pointer: coarse)"),
+    reduced: mq("(prefers-reduced-motion: reduce)"),
+    dark: theme === "dark" || (theme === "system" && mq("(prefers-color-scheme: dark)"))
+  };
+
+  const tier = S.w < 700 ? "compact" : S.w <= 1100 ? "medium" : "wide", D = S.touch ? 35 : 60;
+
+  document.body.dataset.tier = tier;
+  document.documentElement.dataset.theme = S.dark ? "dark" : "light";
+
+  fs = Math.max(14, Math.round(degToPx(0.35, D)));
+  document.documentElement.style.setProperty("--fs", fs + "px");
+
+  rMin = degToPx(0.3, D) / 2;
+  radius = d3.scaleSqrt([0, d3.max(data, d => d.population)], [0, degToPx(1.2, D) / 2]);
+
+  const b = baseChoice === "normal" ? (S.dark ? "dark-gray-vector" : "streets-vector") : baseChoice;
+  if (b !== basemap) map.basemap = basemap = b;
+
+  // Task 7: switch to Bar Chart if Pie Chart is selected in compact layout.
+  if (tier === "compact" && chart === "pie") {
+    chart = "bar";
+    $("viewName").textContent = "Bar Chart";
+    press("#nav button", "aria-pressed", "view", chart);
+  }
+
+  const v = chart;
+
+  document.querySelectorAll(".view").forEach(el =>
+    el.classList.toggle("off", !el.querySelector("#" + v))
+  );
+
+  const next = `Switch to ${S.dark ? "light" : "dark"} mode`;
+  $("themeBtn").title = next;
+  $("themeBtn").setAttribute("aria-label", next);
+
+  legend();
+  fsim?.stop();
+
+  if (v === "bar" || v === "lolli") rank(v, v === "lolli");
+  else ({ pie, scatter, force, bubble })[v]();
+
+  $("status").textContent = `${S.w}×${S.h}px, DPR ${devicePixelRatio}, ${S.touch ? "touch" : "mouse"}, ${S.dark ? "dark" : "light"}, ${S.reduced ? "reduced motion" : "motion on"}, ${tier} layout, ${D} cm, text ${fs}px`;
+
+  updateSelection();
+  schedule();
+}
+
+$("metric").onchange = e => {
+  metric = e.target.value;
+  renderAll();
+};
+
+$("cby").onchange = e => {
+  cby = e.target.value;
+  renderAll();
+};
+
+$("themeBtn").onclick = () => {
+  themeChoice = S.dark ? "light" : "dark";
+  renderAll();
+};
+
+const press = (selector, attr, key, value) =>
+  document.querySelectorAll(selector).forEach(b => b.setAttribute(attr, b.dataset[key] === value));
+
+document.querySelectorAll("#nav button").forEach(btn => btn.onclick = () => {
+  if (document.body.dataset.tier === "compact" && btn.dataset.view === "pie") return;
+
+  chart = btn.dataset.view;
+  press("#nav button", "aria-pressed", "view", chart);
+  $("viewName").textContent = btn.textContent;
+  openView(false);
+  renderAll();
+
+  $(chart).closest(".panel").scrollIntoView({
+    behavior: S.reduced ? "auto" : "smooth",
+    block: "nearest"
+  });
+});
+
+const openView = open => {
+  $("nav").hidden = !open;
+  $("viewBtn").setAttribute("aria-expanded", open);
+};
+
+$("viewBtn").onclick = () => openView($("nav").hidden);
+
+addEventListener("pointerdown", e => {
+  if (!$("viewCtl").contains(e.target)) openView(false);
+});
+
+addEventListener("keydown", e => {
+  if (e.key === "Escape") openView(false);
+});
+
+const openBase = open => {
+  $("baseMenu").hidden = !open;
+  $("baseBtn").setAttribute("aria-expanded", open);
+};
+
+$("baseBtn").onclick = () => openBase($("baseMenu").hidden);
+
+document.querySelectorAll("#baseMenu button").forEach(btn => btn.onclick = () => {
+  baseChoice = btn.dataset.base;
+  $("baseName").textContent = btn.textContent;
+  press("#baseMenu button", "aria-checked", "base", baseChoice);
+  openBase(false);
+  renderAll();
+});
+
+addEventListener("pointerdown", e => {
+  if (!$("baseCtl").contains(e.target)) openBase(false);
+});
+
+addEventListener("keydown", e => {
+  if (e.key === "Escape") openBase(false);
+});
+
+$("resetSel").onclick = () => {
+  sel = null;
+  updateSelection();
+};
+
+$("resetMap").onclick = () => fit();
+
+$("fon").onchange = e => {
+  lens.on = e.target.checked;
+  schedule();
+};
+
+[["fd", "d"], ["fw", "w"], ["fh", "h"]].forEach(([id, k]) =>
+  $(id).oninput = e => {
+    lens[k] = +e.target.value;
+    schedule();
+  }
+);
+
+addEventListener("keydown", e => {
+  const tag = e.target.tagName.toLowerCase();
+  const isEditing = ["input", "select", "textarea"].includes(tag) || e.target.isContentEditable;
+
+  if (e.key.toLowerCase() === "f" && !isEditing) {
+    $("fon").checked = lens.on = !lens.on;
+    schedule();
+  }
+});
+
+["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)", "(pointer: coarse)"]
+  .forEach(q => matchMedia(q).addEventListener("change", renderAll));
+
+let tm;
+addEventListener("resize", () => {
+  clearTimeout(tm);
+  tm = setTimeout(() => {
+    renderAll();
+    fit();
+  }, 200);
+});
+
+view.on("click", e => selectWilaya(nearest(e)));
+
+view.on("pointer-move", e => {
+  lens.cx = e.x;
+  lens.cy = e.y;
+  $("viewDiv").title = nearest(e) || "";
+  schedule();
+});
+
+view.on("pointer-leave", () => {
+  lens.cx = -9999;
+  schedule();
+});
+
+reactiveUtils.watch(() => view.extent, schedule);
+
+renderAll();
+
+view.when(async () => {
+  await fit();
+  $("load").classList.add("off");
+  renderAll();
+}).catch(showErr);
+</script>
+
+</body>
+</html>
